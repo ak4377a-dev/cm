@@ -1,0 +1,66 @@
+name: Build Standalone HEIC Camera Release APK
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build-camera-release-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: 拉取仓库代码
+        uses: actions/checkout@v4
+
+      - name: 清理旧目录并解压最新工程包
+        run: |
+          python3 -c '
+          import glob, os, shutil, zipfile
+
+          for old_dir in ("HeicMotionCamera_Android", "ImageManager_Android17"):
+              if os.path.exists(old_dir):
+                  shutil.rmtree(old_dir)
+
+          zips = sorted(glob.glob("**/*.zip", recursive=True), key=os.path.getmtime, reverse=True)
+          if not zips:
+              raise SystemExit("仓库中未找到 .zip 工程包，请先上传 HEIC动图相机_v1.1.0_GitHub发布包.zip")
+
+          print("正在解压:", zips[0])
+          with zipfile.ZipFile(zips[0], "r") as zf:
+              zf.extractall(".")
+
+          matches = glob.glob("**/settings.gradle.kts", recursive=True)
+          if not matches:
+              raise SystemExit("解压后未找到 settings.gradle.kts，请检查压缩包")
+
+          proj_dir = os.path.dirname(matches[0]) or "."
+          print("定位工程目录:", proj_dir)
+          with open(os.environ["GITHUB_ENV"], "a") as f:
+              f.write(f"PROJECT_DIR={proj_dir}\n")
+          '
+
+      - name: 配置 JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: 安装 Android SDK 36 编译平台
+        run: |
+          yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses >/dev/null 2>&1 || true
+          $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platforms;android-36" "build-tools;35.0.0"
+
+      - name: 配置 Gradle 8.11.1
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+
+      - name: 编译签名 Release 安装包
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: gradle assembleRelease --no-daemon --console=plain
+
+      - name: 上传签名 Release APK 产物
+        uses: actions/upload-artifact@v4
+        with:
+          name: HeicMotionCamera-v1.1.0-release
+          path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/release/app-release.apk
