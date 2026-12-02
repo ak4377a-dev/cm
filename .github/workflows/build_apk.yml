@@ -1,4 +1,4 @@
-name: Build Standalone HEIC Camera Release APK
+name: Build HEIC Motion Camera Release APK
 
 on:
   push:
@@ -6,13 +6,13 @@ on:
   workflow_dispatch:
 
 jobs:
-  build-camera-release-apk:
+  build-camera-release:
     runs-on: ubuntu-latest
     steps:
       - name: 拉取仓库代码
         uses: actions/checkout@v4
 
-      - name: 清理旧目录并解压最新工程包
+      - name: 清理旧目录并解压独立相机工程包
         run: |
           python3 -c '
           import glob, os, shutil, zipfile
@@ -22,16 +22,14 @@ jobs:
                   shutil.rmtree(old_dir)
 
           zips = sorted(glob.glob("**/*.zip", recursive=True), key=os.path.getmtime, reverse=True)
-          if not zips:
-              raise SystemExit("仓库中未找到 .zip 工程包，请先上传 HEIC动图相机_v1.1.0_GitHub发布包.zip")
-
-          print("正在解压:", zips[0])
-          with zipfile.ZipFile(zips[0], "r") as zf:
-              zf.extractall(".")
+          if zips:
+              print("正在解压最新工程包:", zips[0])
+              with zipfile.ZipFile(zips[0], "r") as zf:
+                  zf.extractall(".")
 
           matches = glob.glob("**/settings.gradle.kts", recursive=True)
           if not matches:
-              raise SystemExit("解压后未找到 settings.gradle.kts，请检查压缩包")
+              raise SystemExit("未找到 settings.gradle.kts，请确认仓库根目录已上传压缩包！")
 
           proj_dir = os.path.dirname(matches[0]) or "."
           print("定位工程目录:", proj_dir)
@@ -45,7 +43,7 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: 安装 Android SDK 36 编译平台
+      - name: 安装 Android SDK 36 与构建工具
         run: |
           yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses >/dev/null 2>&1 || true
           $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platforms;android-36" "build-tools;35.0.0"
@@ -55,12 +53,12 @@ jobs:
         with:
           gradle-version: '8.11.1'
 
-      - name: 编译签名 Release 安装包
+      - name: 编译独立相机签名 Release APK
         working-directory: ${{ env.PROJECT_DIR }}
         run: gradle assembleRelease --no-daemon --console=plain
 
       - name: 上传签名 Release APK 产物
         uses: actions/upload-artifact@v4
         with:
-          name: HeicMotionCamera-v1.1.0-release
+          name: HeicMotionCamera-v1.1.1-release
           path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/release/app-release.apk
